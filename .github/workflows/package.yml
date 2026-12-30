@@ -1,0 +1,81 @@
+name: Empacotar AnyKernel3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/package.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 65
+    env:
+      SOURCE_RUN: '52731678605'
+      EXPECTED_COMMIT: '469c6666a5ebb7038b728866b1d2710790ec7022'
+    steps:
+      - name: Aguardar a compilação verificada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          while true; do
+            info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN")
+            test "$(jq -r .head_sha <<< "$info")" = "$EXPECTED_COMMIT"
+            if [[ $(jq -r .status <<< "$info") == completed ]]; then
+              test "$(jq -r .conclusion <<< "$info")" = success
+              break
+            fi
+            sleep 25
+          done
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" -n camellia-experimental -D input
+      - name: Montar ZIP experimental para recovery
+        run: |
+          set -eu
+          cd input
+          sha256sum -c SHA256SUMS
+          grep '^4\.14\.357' kernel.release
+          grep -x 'CONFIG_KSU=y' config.txt
+          grep -x 'CONFIG_TOUCHSCREEN_NT36672C=y' config.txt
+          cd ..
+          git init -q ak
+          cd ak
+          git fetch --depth=1 https://github.com/osm0sis/AnyKernel3.git 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
+          git checkout -q --detach FETCH_HEAD
+          cp ../input/Image.gz .
+          cat > anykernel.sh <<'EOF'
+          properties() { '
+          kernel.string=Camellia Flyme 4.14.357 KernelSU Next v1.1.1 EXPERIMENTAL
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=camellia
+          device.name2=camellian
+          supported.versions=14
+          supported.patchlevels=
+          supported.vendorpatchlevels=
+          '; }
+          BLOCK=boot
+          IS_SLOT_DEVICE=1
+          RAMDISK_COMPRESSION=auto
+          PATCH_VBMETA_FLAG=0
+          . tools/ak3-core.sh
+          split_boot
+          flash_boot
+          EOF
+          bash -n anykernel.sh
+          test -f META-INF/com/google/android/update-binary
+          mkdir ../out
+          zip -qr ../out/Camellia-KSUN-experimental.zip META-INF tools anykernel.sh Image.gz
+          cd ../out
+          unzip -tq Camellia-KSUN-experimental.zip
+          unzip -p Camellia-KSUN-experimental.zip Image.gz | cmp - ../input/Image.gz
+          sha256sum *.zip | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EXTRAIR-PRIMEIRO-Camellia
+          path: out/
+          retention-days: 7
