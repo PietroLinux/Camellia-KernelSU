@@ -25,7 +25,7 @@ for option in MACH_MT6833 TOUCHSCREEN_NT36672C KSU KSU_KPROBES_HOOK; do
   grep -x "CONFIG_$option=y" out/.config
 done
 build -j"$(nproc)" Image.gz >compile.log || { tail -40 compile.log; exit 1; }
-grep -m1 ' ksu_init$' out/System.map
+grep -m1 ' kernelsu_init$' out/System.map
 mkdir ../result
 cp out/arch/arm64/boot/Image.gz ../result/
 cp out/.config ../result/config.txt
