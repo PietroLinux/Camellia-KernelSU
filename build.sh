@@ -25,7 +25,7 @@ for option in MACH_MT6833 TOUCHSCREEN_NT36672C KSU KSU_KPROBES_HOOK; do
   grep -x "CONFIG_$option=y" out/.config
 done
 # Trigger the upstream v1.1.1 compatibility edits before compiling fs/namespace.o.
-build -j"$(nproc)" drivers/kernelsu/
+make -f drivers/kernelsu/Makefile --eval='prepare_ksu: ; @true' srctree=. src=drivers/kernelsu prepare_ksu
 grep -q '^int path_umount' fs/namespace.c
 grep -q '^int path_umount' fs/internal.h
 build -j"$(nproc)" Image.gz >compile.log || { tail -40 compile.log; exit 1; }
